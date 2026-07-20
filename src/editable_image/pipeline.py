@@ -63,12 +63,26 @@ class EditableImagePipeline:
         return ProcessResult(image=image, document=document, mask=mask, background=background)
 
 
-def export_result(result: ProcessResult, directory: Path, stem: str) -> tuple[Path, Path]:
+def export_result(
+    result: ProcessResult,
+    directory: Path,
+    stem: str,
+    *,
+    embed_fonts: bool = False,
+) -> tuple[Path, Path]:
     directory.mkdir(parents=True, exist_ok=True)
     background_path = directory / f"{stem}-background.png"
     overlay_path = directory / f"{stem}-overlay.svg"
     save_png(result.background, background_path, result.image.icc_profile)
-    overlay_path.write_text(build_svg(result.document), encoding="utf-8")
+    overlay_path.write_text(
+        build_svg(
+            result.document,
+            background_href=background_path.name,
+            background_fallback_href=background_path.resolve().as_uri(),
+            embed_fonts=embed_fonts,
+        ),
+        encoding="utf-8",
+    )
     return background_path, overlay_path
 
 

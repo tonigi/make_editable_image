@@ -1,6 +1,6 @@
 from pathlib import Path
 
-from editable_image.cli import collect_inputs
+from editable_image.cli import build_parser, collect_inputs
 
 
 def test_collect_inputs_honors_recursion(tmp_path: Path) -> None:
@@ -16,3 +16,13 @@ def test_collect_inputs_honors_recursion(tmp_path: Path) -> None:
         tmp_path / "one.png",
     ]
 
+
+def test_font_embedding_is_opt_in(tmp_path: Path) -> None:
+    parser = build_parser()
+    default = parser.parse_args(["convert", "image.png", "--output", str(tmp_path)])
+    enabled = parser.parse_args(
+        ["convert", "image.png", "--output", str(tmp_path), "--embed-fonts"]
+    )
+
+    assert default.embed_fonts is False
+    assert enabled.embed_fonts is True

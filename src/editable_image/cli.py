@@ -41,6 +41,11 @@ def build_parser() -> argparse.ArgumentParser:
         metavar="DEGREES",
         help="maximum distance from a target angle (default: 6)",
     )
+    convert.add_argument(
+        "--embed-fonts",
+        action="store_true",
+        help="embed used font faces in the SVG (default: link system fonts)",
+    )
     convert.add_argument("--overwrite", action="store_true")
 
     models = subparsers.add_parser("models", help="manage optional model files")
@@ -107,7 +112,12 @@ def convert_command(args: argparse.Namespace) -> int:
             continue
         try:
             result = process_path(source, options)
-            background, overlay = export_result(result, destination, source.stem)
+            background, overlay = export_result(
+                result,
+                destination,
+                source.stem,
+                embed_fonts=args.embed_fonts,
+            )
             print(json.dumps({"source": str(source), "background": str(background), "overlay": str(overlay)}))
         except (InvalidImage, OcrUnavailable, InpaintUnavailable, OSError, ValueError) as exc:
             failures += 1

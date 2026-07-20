@@ -1,16 +1,24 @@
 from __future__ import annotations
 
+from urllib.parse import quote
 from xml.etree import ElementTree as ET
 
-from .fonts import FACES, font_data_uri, get_face
+from .fonts import font_data_uri, get_face
 from .models import DocumentSpec, TextRegion
 
 
 SVG_NS = "http://www.w3.org/2000/svg"
+XLINK_NS = "http://www.w3.org/1999/xlink"
 ET.register_namespace("", SVG_NS)
+ET.register_namespace("xlink", XLINK_NS)
 
 
-def build_svg(document: DocumentSpec) -> str:
+def build_svg(
+    document: DocumentSpec,
+    background_href: str | None = None,
+    background_fallback_href: str | None = None,
+    embed_fonts: bool = False,
+) -> str:
     root = ET.Element(
         f"{{{SVG_NS}}}svg",
         {
@@ -20,14 +28,36 @@ def build_svg(document: DocumentSpec) -> str:
             "version": "1.1",
         },
     )
-    used = {
-        (region.style.font_family, region.style.font_weight, region.style.italic)
-        for region in document.regions
-        if region.include_overlay and region.text
-    }
-    definitions = ET.SubElement(root, f"{{{SVG_NS}}}defs")
-    style = ET.SubElement(definitions, f"{{{SVG_NS}}}style", {"type": "text/css"})
-    style.text = "\n" + "\n".join(font_rule(*item) for item in sorted(used)) + "\n"
+    if embed_fonts:
+        used = {
+            (region.style.font_family, region.style.font_weight, region.style.italic)
+            for region in document.regions
+            if region.include_overlay and region.text
+        }
+        definitions = ET.SubElement(root, f"{{{SVG_NS}}}defs")
+        style = ET.SubElement(definitions, f"{{{SVG_NS}}}style", {"type": "text/css"})
+        style.text = "\n" + "\n".join(font_rule(*item) for item in sorted(used)) + "\n"
+
+    if background_href:
+        relative_href = quote(background_href, safe="/:%-._~")
+        fallback_href = quote(
+            background_fallback_href or background_href,
+            safe="/:%-._~",
+        )
+        ET.SubElement(
+            root,
+            f"{{{SVG_NS}}}image",
+            {
+                "id": "cleared-background",
+                "href": relative_href,
+                f"{{{XLINK_NS}}}href": fallback_href,
+                "x": "0",
+                "y": "0",
+                "width": str(document.canvas.width),
+                "height": str(document.canvas.height),
+                "preserveAspectRatio": "none",
+            },
+        )
 
     layer = ET.SubElement(root, f"{{{SVG_NS}}}g", {"id": "editable-text"})
     for region in document.regions:
