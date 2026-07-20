@@ -36,3 +36,15 @@ SVGs reference font family names by default to keep files small. Add `--embed-fo
 - LaMa can improve larger removals over textured backgrounds but adds PyTorch and a much larger model.
 - Font recovery is approximate. The app bundles OFL-licensed Lato and Liberation faces; embedding them is optional.
 - The script accepts PNG, JPEG, and WebP images up to 50 MB and 40 megapixels.
+
+# Method
+
+The conversion is a hybrid OCR and image-processing pipeline. It does not use a large generative model for the normal workflow.
+
+1. **Decode the bitmap.** Pillow reads PNG, JPEG, or WebP input, applies EXIF orientation, preserves the ICC profile, and converts the pixels to an RGBA NumPy array.
+2. **Detect and recognize text.** RapidOCR runs the compact PP-OCRv6-small detection and recognition models through ONNX Runtime. ONNX Runtime provides either CPU execution or optional NVIDIA CUDA acceleration. The OCR result supplies the text, confidence, and four-corner polygon for each line.
+3. **Estimate text appearance.** OpenCV measures the line angle and foreground color from pixels inside each OCR polygon. Pillow renders candidates from the bundled Lato faces, and OpenCV compares their masks with the source to estimate regular or bold weight, italic style, and font size. This is an approximation rather than recovery of the original font file.
+4. **Normalize orientation.** The measured line angle is snapped to a configured target when it falls within the snap tolerance. The default targets are `0`, `45`, `90`, `-45`, and `-90` degrees.
+5. **Build the removal mask.** OpenCV compares each text region with its local border color in LAB color space, filters connected components, and expands the result slightly so antialiased character edges are included.
+6. **Reconstruct the background.** By default, OpenCV's Telea inpainting fills the masked pixels. With `--cleanup lama`, the optional LaMa model runs through PyTorch and usually handles larger or textured regions better.
+7. **Write the two outputs.** Pillow saves the cleared bitmap as PNG. Python's XML library writes an SVG containing a linked `<image>` background followed by editable `<text>` elements with the estimated position, rotation, color, size, weight, and style. With `--embed-fonts`, FontTools converts the used bundled faces to WOFF2 and stores them inside the SVG; otherwise the SVG only names the fonts.
