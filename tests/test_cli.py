@@ -26,3 +26,14 @@ def test_font_embedding_is_opt_in(tmp_path: Path) -> None:
 
     assert default.embed_fonts is False
     assert enabled.embed_fonts is True
+
+
+def test_font_size_snapping_is_opt_in(tmp_path: Path) -> None:
+    parser = build_parser()
+    default = parser.parse_args(["convert", "image.png", "--output", str(tmp_path)])
+    enabled = parser.parse_args(
+        ["convert", "image.png", "--output", str(tmp_path), "--snap-font-sizes"]
+    )
+
+    assert default.snap_font_sizes is False
+    assert enabled.snap_font_sizes is True

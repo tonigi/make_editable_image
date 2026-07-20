@@ -102,6 +102,7 @@ class ProcessOptions(BaseModel):
         Field(min_length=1),
     ] = Field(default_factory=lambda: list(DEFAULT_SNAP_ANGLES))
     snap_tolerance: Annotated[float, Field(ge=0, le=180)] = 6.0
+    snap_font_sizes: bool = False
 
 
 class JobResponse(BaseModel):

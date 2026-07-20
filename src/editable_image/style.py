@@ -143,3 +143,59 @@ def estimate_italic(mask: np.ndarray) -> bool:
         columns = deskewed.sum(axis=0).astype(np.float32)
         scores.append(float(np.square(columns).sum() / max(1, columns.sum())))
     return float(shears[int(np.argmax(scores))]) >= 0.12
+
+
+def snap_sizes_to_distribution_peaks(sizes: list[float]) -> list[float]:
+    if len(sizes) < 2:
+        return list(sizes)
+    values = np.asarray(sizes, dtype=np.float64)
+    bandwidth = max(0.75, float(np.median(values)) * 0.06)
+    peaks = font_size_distribution_peaks(values, bandwidth)
+    if not peaks:
+        return list(sizes)
+
+    snap_distance = bandwidth * 2
+    snapped: list[float] = []
+    for value in values:
+        nearest = min(peaks, key=lambda peak: abs(peak - value))
+        snapped.append(nearest if abs(nearest - value) <= snap_distance else float(value))
+    return snapped
+
+
+def font_size_distribution_peaks(values: np.ndarray, bandwidth: float) -> list[float]:
+    lower = float(values.min())
+    upper = float(values.max())
+    if upper - lower < 1e-6:
+        return [lower]
+
+    sample_count = min(
+        4096,
+        max(64, int(np.ceil((upper - lower) / (bandwidth / 12))) + 1),
+    )
+    grid = np.linspace(lower, upper, sample_count)
+    offsets = (grid[:, None] - values[None, :]) / bandwidth
+    density = np.exp(-0.5 * np.square(offsets)).sum(axis=1)
+
+    candidates: list[int] = []
+    if density[0] >= density[1]:
+        candidates.append(0)
+    candidates.extend(
+        index
+        for index in range(1, sample_count - 1)
+        if density[index] >= density[index - 1]
+        and density[index] >= density[index + 1]
+    )
+    if density[-1] >= density[-2]:
+        candidates.append(sample_count - 1)
+
+    peaks: list[float] = []
+    for index in sorted(candidates, key=lambda item: density[item], reverse=True):
+        center = grid[index]
+        distances = np.abs(values - center)
+        supported = values[distances <= bandwidth * 2]
+        if len(supported) < 2:
+            continue
+        peak = round(float(np.mean(supported)) * 2) / 2
+        if all(abs(peak - existing) > bandwidth * 2 for existing in peaks):
+            peaks.append(peak)
+    return sorted(peaks)

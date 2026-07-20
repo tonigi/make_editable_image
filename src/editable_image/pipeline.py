@@ -11,7 +11,7 @@ from .inpaint import inpaint
 from .masking import build_mask
 from .models import Canvas, DocumentSpec, ProcessOptions, TextRegion
 from .ocr import RapidOcrEngine, snap_rotation
-from .style import estimate_style
+from .style import estimate_style, snap_sizes_to_distribution_peaks
 from .svg_export import build_svg
 
 
@@ -48,6 +48,12 @@ class EditableImagePipeline:
                     style=estimated.style,
                 )
             )
+        if self.options.snap_font_sizes:
+            snapped_sizes = snap_sizes_to_distribution_peaks(
+                [region.style.font_size for region in regions]
+            )
+            for region, font_size in zip(regions, snapped_sizes, strict=True):
+                region.style.font_size = font_size
         document = DocumentSpec(
             source_name=source_name,
             canvas=Canvas(width=image.width, height=image.height),

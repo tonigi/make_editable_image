@@ -42,6 +42,11 @@ def build_parser() -> argparse.ArgumentParser:
         help="maximum distance from a target angle (default: 6)",
     )
     convert.add_argument(
+        "--snap-font-sizes",
+        action="store_true",
+        help="snap estimated font sizes to peaks in the image's size distribution",
+    )
+    convert.add_argument(
         "--embed-fonts",
         action="store_true",
         help="embed used font faces in the SVG (default: link system fonts)",
@@ -97,6 +102,7 @@ def convert_command(args: argparse.Namespace) -> int:
         device=Device(args.device),
         snap_angles=args.snap_angles,
         snap_tolerance=args.snap_tolerance,
+        snap_font_sizes=args.snap_font_sizes,
     )
     inputs = collect_inputs(args.inputs, args.recursive)
     if not inputs:
