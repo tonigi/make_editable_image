@@ -1,0 +1,10 @@
+Lato
+Copyright (c) 2010-2014 by tyPoland Lukasz Dziedzic with Reserved Font Name "Lato".
+Licensed under the SIL Open Font License, Version 1.1.
+https://scripts.sil.org/OFL
+
+Liberation Fonts
+Copyright (c) 2007 Red Hat, Inc. with Reserved Font Name "Liberation".
+Licensed under the SIL Open Font License, Version 1.1.
+https://scripts.sil.org/OFL
+

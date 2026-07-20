@@ -1,0 +1,132 @@
+from __future__ import annotations
+
+import argparse
+import importlib.util
+import json
+import sys
+from pathlib import Path
+
+from .image_io import InvalidImage
+from .inpaint import InpaintUnavailable, install_lama, lama_installed, resolve_torch_device
+from .models import CleanupMode, Device, ProcessOptions
+from .ocr import OcrUnavailable, is_ocr_available
+from .pipeline import export_result, process_path
+
+
+IMAGE_SUFFIXES = {".png", ".jpg", ".jpeg", ".webp"}
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(prog="editable-image")
+    subparsers = parser.add_subparsers(dest="command", required=True)
+
+    convert = subparsers.add_parser("convert", help="convert bitmap images")
+    convert.add_argument("inputs", nargs="+", type=Path)
+    convert.add_argument("--output", "-o", type=Path, required=True)
+    convert.add_argument("--recursive", action="store_true")
+    convert.add_argument("--cleanup", choices=[item.value for item in CleanupMode], default="opencv")
+    convert.add_argument("--device", choices=[item.value for item in Device], default="auto")
+    convert.add_argument("--confidence", type=float, default=0.5)
+    convert.add_argument("--overwrite", action="store_true")
+
+    models = subparsers.add_parser("models", help="manage optional model files")
+    model_commands = models.add_subparsers(dest="model_command", required=True)
+    install = model_commands.add_parser("install")
+    install.add_argument("model", choices=["ocr", "lama"])
+    model_commands.add_parser("status")
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = build_parser().parse_args(argv)
+    if args.command == "models":
+        return model_command(args)
+    return convert_command(args)
+
+
+def model_command(args: argparse.Namespace) -> int:
+    if args.model_command == "install":
+        if args.model == "lama":
+            path = install_lama()
+            print(f"Installed LaMa at {path}")
+            return 0
+        if not is_ocr_available():
+            print("Install the cpu or cuda project extra before installing OCR models", file=sys.stderr)
+            return 2
+        from .ocr import RapidOcrEngine
+
+        RapidOcrEngine(Device.CPU)
+        print("OCR models are ready")
+        return 0
+    print(
+        json.dumps(
+            {
+                "ocr": is_ocr_available(),
+                "lama": lama_installed(),
+                "devices": available_devices(),
+            },
+            indent=2,
+        )
+    )
+    return 0
+
+
+def convert_command(args: argparse.Namespace) -> int:
+    options = ProcessOptions(
+        confidence=args.confidence,
+        cleanup=CleanupMode(args.cleanup),
+        device=Device(args.device),
+    )
+    inputs = collect_inputs(args.inputs, args.recursive)
+    if not inputs:
+        print("No supported images found", file=sys.stderr)
+        return 2
+    failures = 0
+    for source in inputs:
+        destination = args.output / source.stem
+        expected = [destination / f"{source.stem}-background.png", destination / f"{source.stem}-overlay.svg"]
+        if not args.overwrite and any(path.exists() for path in expected):
+            failures += 1
+            print(f"skip {source}: output exists (use --overwrite)", file=sys.stderr)
+            continue
+        try:
+            result = process_path(source, options)
+            background, overlay = export_result(result, destination, source.stem)
+            print(json.dumps({"source": str(source), "background": str(background), "overlay": str(overlay)}))
+        except (InvalidImage, OcrUnavailable, InpaintUnavailable, OSError, ValueError) as exc:
+            failures += 1
+            print(f"failed {source}: {exc}", file=sys.stderr)
+    return 1 if failures else 0
+
+
+def collect_inputs(paths: list[Path], recursive: bool) -> list[Path]:
+    output: list[Path] = []
+    for path in paths:
+        if path.is_file() and path.suffix.lower() in IMAGE_SUFFIXES:
+            output.append(path)
+        elif path.is_dir():
+            iterator = path.rglob("*") if recursive else path.glob("*")
+            output.extend(item for item in iterator if item.is_file() and item.suffix.lower() in IMAGE_SUFFIXES)
+    return sorted(set(output))
+
+
+def available_devices() -> list[str]:
+    devices = ["cpu"]
+    try:
+        import onnxruntime as ort
+
+        if "CUDAExecutionProvider" in ort.get_available_providers():
+            devices.append("cuda")
+    except ImportError:
+        pass
+    if importlib.util.find_spec("torch") is not None:
+        try:
+            if resolve_torch_device(Device.AUTO) == "mps":
+                devices.append("mps")
+        except InpaintUnavailable:
+            pass
+    return devices
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
