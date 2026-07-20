@@ -7,6 +7,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 
 Pixel = Annotated[float, Field(ge=0)]
+DEFAULT_SNAP_ANGLES = (0.0, 45.0, 90.0, -45.0, -90.0)
 
 
 class CleanupMode(StrEnum):
@@ -96,6 +97,11 @@ class ProcessOptions(BaseModel):
     device: Device = Device.AUTO
     cleanup: CleanupMode = CleanupMode.OPENCV
     max_pixels: Annotated[int, Field(gt=0)] = 40_000_000
+    snap_angles: Annotated[
+        list[Annotated[float, Field(ge=-180, le=180)]],
+        Field(min_length=1),
+    ] = Field(default_factory=lambda: list(DEFAULT_SNAP_ANGLES))
+    snap_tolerance: Annotated[float, Field(ge=0, le=180)] = 6.0
 
 
 class JobResponse(BaseModel):

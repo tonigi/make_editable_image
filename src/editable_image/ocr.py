@@ -79,3 +79,14 @@ def quad_box(quad: list[Point]) -> tuple[float, float, float, float]:
 def quad_rotation(quad: list[Point]) -> float:
     first, second = quad[0], quad[1]
     return math.degrees(math.atan2(second.y - first.y, second.x - first.x))
+
+
+def snap_rotation(angle: float, targets: list[float], tolerance: float) -> float:
+    nearest = min(targets, key=lambda target: angular_distance(angle, target))
+    if angular_distance(angle, nearest) <= tolerance:
+        return float(nearest)
+    return angle
+
+
+def angular_distance(first: float, second: float) -> float:
+    return abs((first - second + 180) % 360 - 180)

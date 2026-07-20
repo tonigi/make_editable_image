@@ -10,7 +10,7 @@ from .image_io import LoadedImage, load_image_path, save_png
 from .inpaint import inpaint
 from .masking import build_mask
 from .models import Canvas, DocumentSpec, ProcessOptions, TextRegion
-from .ocr import RapidOcrEngine
+from .ocr import RapidOcrEngine, snap_rotation
 from .style import estimate_style
 from .svg_export import build_svg
 
@@ -40,7 +40,11 @@ class EditableImagePipeline:
                     confidence=line.confidence,
                     source_quad=line.quad,
                     overlay_box=estimated.box,
-                    rotation=estimated.rotation,
+                    rotation=snap_rotation(
+                        estimated.rotation,
+                        self.options.snap_angles,
+                        self.options.snap_tolerance,
+                    ),
                     style=estimated.style,
                 )
             )

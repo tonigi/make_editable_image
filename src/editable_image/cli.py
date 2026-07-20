@@ -8,7 +8,7 @@ from pathlib import Path
 
 from .image_io import InvalidImage
 from .inpaint import InpaintUnavailable, install_lama, lama_installed, resolve_torch_device
-from .models import CleanupMode, Device, ProcessOptions
+from .models import CleanupMode, DEFAULT_SNAP_ANGLES, Device, ProcessOptions
 from .ocr import OcrUnavailable, is_ocr_available
 from .pipeline import export_result, process_path
 
@@ -27,6 +27,20 @@ def build_parser() -> argparse.ArgumentParser:
     convert.add_argument("--cleanup", choices=[item.value for item in CleanupMode], default="opencv")
     convert.add_argument("--device", choices=[item.value for item in Device], default="auto")
     convert.add_argument("--confidence", type=float, default=0.5)
+    convert.add_argument(
+        "--snap-angles",
+        type=parse_angles,
+        default=list(DEFAULT_SNAP_ANGLES),
+        metavar="DEGREES",
+        help="comma-separated target angles (default: 0,45,90,-45,-90)",
+    )
+    convert.add_argument(
+        "--snap-tolerance",
+        type=float,
+        default=6.0,
+        metavar="DEGREES",
+        help="maximum distance from a target angle (default: 6)",
+    )
     convert.add_argument("--overwrite", action="store_true")
 
     models = subparsers.add_parser("models", help="manage optional model files")
@@ -76,6 +90,8 @@ def convert_command(args: argparse.Namespace) -> int:
         confidence=args.confidence,
         cleanup=CleanupMode(args.cleanup),
         device=Device(args.device),
+        snap_angles=args.snap_angles,
+        snap_tolerance=args.snap_tolerance,
     )
     inputs = collect_inputs(args.inputs, args.recursive)
     if not inputs:
@@ -108,6 +124,18 @@ def collect_inputs(paths: list[Path], recursive: bool) -> list[Path]:
             iterator = path.rglob("*") if recursive else path.glob("*")
             output.extend(item for item in iterator if item.is_file() and item.suffix.lower() in IMAGE_SUFFIXES)
     return sorted(set(output))
+
+
+def parse_angles(value: str) -> list[float]:
+    try:
+        angles = [float(item.strip()) for item in value.split(",") if item.strip()]
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError("angles must be comma-separated numbers") from exc
+    if not angles:
+        raise argparse.ArgumentTypeError("at least one snap angle is required")
+    if any(angle < -180 or angle > 180 for angle in angles):
+        raise argparse.ArgumentTypeError("snap angles must be between -180 and 180")
+    return angles
 
 
 def available_devices() -> list[str]:
