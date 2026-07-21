@@ -4,6 +4,7 @@ import cv2
 import numpy as np
 
 from .models import DocumentSpec, MaskStroke, Point, TextRegion
+from .shape_recognition import shape_source_mask
 
 
 def build_mask(rgba: np.ndarray, document: DocumentSpec) -> np.ndarray:
@@ -12,6 +13,17 @@ def build_mask(rgba: np.ndarray, document: DocumentSpec) -> np.ndarray:
     for region in document.regions:
         if region.remove_text:
             combined = cv2.bitwise_or(combined, region_mask(rgba, region))
+    for shape in document.shapes:
+        if shape.remove_source:
+            shape_mask = shape_source_mask(shape, width, height)
+            padding = max(0, int(round(shape.mask_padding)))
+            if padding:
+                kernel = cv2.getStructuringElement(
+                    cv2.MORPH_ELLIPSE,
+                    (padding * 2 + 1, padding * 2 + 1),
+                )
+                shape_mask = cv2.dilate(shape_mask, kernel)
+            combined = cv2.bitwise_or(combined, shape_mask)
     for stroke in document.mask_strokes:
         apply_stroke(combined, stroke)
     return combined

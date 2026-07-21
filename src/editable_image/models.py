@@ -22,6 +22,11 @@ class Device(StrEnum):
     MPS = "mps"
 
 
+class BitmapExtractor(StrEnum):
+    OPENCV = "opencv"
+    SAM2 = "sam2"
+
+
 class Point(BaseModel):
     x: Pixel
     y: Pixel
@@ -69,6 +74,122 @@ class TextRegion(BaseModel):
     include_overlay: bool = True
     mask_padding: Annotated[float, Field(ge=0, le=100)] = 3
     style: TextStyle = Field(default_factory=TextStyle)
+    z_index: int = 1000
+
+
+class SolidPaint(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    type: Literal["solid"] = "solid"
+    color: str
+
+    @field_validator("color")
+    @classmethod
+    def validate_color(cls, value: str) -> str:
+        if len(value) in {4, 7, 9} and value.startswith("#"):
+            return value
+        raise ValueError("expected a CSS hexadecimal color")
+
+
+class GradientStop(BaseModel):
+    offset: Annotated[float, Field(ge=0, le=1)]
+    color: str
+    opacity: Annotated[float, Field(ge=0, le=1)] = 1
+
+    @field_validator("color")
+    @classmethod
+    def validate_color(cls, value: str) -> str:
+        if len(value) in {4, 7, 9} and value.startswith("#"):
+            return value
+        raise ValueError("expected a CSS hexadecimal color")
+
+
+class LinearGradientPaint(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    type: Literal["linear-gradient"] = "linear-gradient"
+    angle: Annotated[float, Field(ge=-180, le=180)] = 0
+    stops: Annotated[list[GradientStop], Field(min_length=2, max_length=8)]
+
+
+Paint = SolidPaint | LinearGradientPaint
+
+
+class ShapeStyle(BaseModel):
+    fill: Paint = Field(default_factory=lambda: SolidPaint(color="#000000"))
+    fill_opacity: Annotated[float, Field(ge=0, le=1)] = 1
+    stroke: str = "none"
+    stroke_width: Annotated[float, Field(ge=0, le=100)] = 0
+    stroke_opacity: Annotated[float, Field(ge=0, le=1)] = 1
+    linecap: Literal["butt", "round", "square"] = "round"
+    linejoin: Literal["miter", "round", "bevel"] = "round"
+
+    @field_validator("stroke")
+    @classmethod
+    def validate_stroke(cls, value: str) -> str:
+        if value == "none" or (len(value) in {4, 7, 9} and value.startswith("#")):
+            return value
+        raise ValueError("expected a CSS hexadecimal color or 'none'")
+
+
+class RectGeometry(BaseModel):
+    type: Literal["rect"] = "rect"
+    box: Box
+    rx: Annotated[float, Field(ge=0)] = 0
+    ry: Annotated[float, Field(ge=0)] = 0
+    rotation: Annotated[float, Field(ge=-180, le=180)] = 0
+
+
+class EllipseGeometry(BaseModel):
+    type: Literal["ellipse"] = "ellipse"
+    cx: Pixel
+    cy: Pixel
+    rx: Annotated[float, Field(gt=0)]
+    ry: Annotated[float, Field(gt=0)]
+    rotation: Annotated[float, Field(ge=-180, le=180)] = 0
+
+
+class PolygonGeometry(BaseModel):
+    type: Literal["polygon"] = "polygon"
+    points: Annotated[list[Point], Field(min_length=3)]
+
+
+class PathGeometry(BaseModel):
+    type: Literal["path"] = "path"
+    points: Annotated[list[Point], Field(min_length=2)]
+    closed: bool = False
+    smooth: bool = False
+    arrow_start: bool = False
+    arrow_end: bool = False
+
+
+ShapeGeometry = RectGeometry | EllipseGeometry | PolygonGeometry | PathGeometry
+
+
+class ShapeRegion(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    id: str
+    confidence: Annotated[float, Field(ge=0, le=1)]
+    geometry: ShapeGeometry
+    source_contours: list[list[Point]] = Field(default_factory=list)
+    style: ShapeStyle = Field(default_factory=ShapeStyle)
+    remove_source: bool = True
+    include_overlay: bool = True
+    mask_padding: Annotated[float, Field(ge=0, le=100)] = 1
+    z_index: int = 100
+    is_container: bool = False
+    semantic_role: Literal["shape", "arrow"] = "shape"
+
+
+class BitmapRegion(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    id: str
+    asset_name: str
+    box: Box
+    opacity: Annotated[float, Field(ge=0, le=1)] = 1
+    z_index: int = 500
 
 
 class MaskStroke(BaseModel):
@@ -85,10 +206,12 @@ class Canvas(BaseModel):
 class DocumentSpec(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    version: Literal[1] = 1
+    version: Literal[1, 2] = 1
     source_name: str
     canvas: Canvas
     regions: list[TextRegion]
+    shapes: list[ShapeRegion] = Field(default_factory=list)
+    bitmap_regions: list[BitmapRegion] = Field(default_factory=list)
     mask_strokes: list[MaskStroke] = Field(default_factory=list)
 
 
@@ -103,6 +226,8 @@ class ProcessOptions(BaseModel):
     ] = Field(default_factory=lambda: list(DEFAULT_SNAP_ANGLES))
     snap_tolerance: Annotated[float, Field(ge=0, le=180)] = 6.0
     snap_font_sizes: bool = False
+    vectorize_shapes: bool = False
+    bitmap_extractor: BitmapExtractor = BitmapExtractor.OPENCV
 
 
 class JobResponse(BaseModel):

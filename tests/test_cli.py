@@ -37,3 +37,24 @@ def test_font_size_snapping_is_opt_in(tmp_path: Path) -> None:
 
     assert default.snap_font_sizes is False
     assert enabled.snap_font_sizes is True
+
+
+def test_shape_vectorization_is_opt_in(tmp_path: Path) -> None:
+    parser = build_parser()
+    default = parser.parse_args(["convert", "image.png", "--output", str(tmp_path)])
+    enabled = parser.parse_args(
+        [
+            "convert",
+            "image.png",
+            "--output",
+            str(tmp_path),
+            "--vectorize-shapes",
+            "--bitmap-extractor",
+            "sam2",
+        ]
+    )
+
+    assert default.vectorize_shapes is False
+    assert default.bitmap_extractor == "opencv"
+    assert enabled.vectorize_shapes is True
+    assert enabled.bitmap_extractor == "sam2"

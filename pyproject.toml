@@ -23,6 +23,12 @@ dependencies = [
 cpu = ["onnxruntime>=1.20,<2"]
 cuda = ["onnxruntime-gpu>=1.20,<2"]
 lama = ["torch>=2.5,<3"]
+sam2 = [
+  "huggingface-hub>=0.34,<2",
+  "torch>=2.5,<3",
+  "torchvision>=0.20,<1",
+  "transformers>=4.57,<6",
+]
 test = [
   "pytest>=8.3,<9",
   "pytest-cov>=6,<8",

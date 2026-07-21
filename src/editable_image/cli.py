@@ -8,9 +8,15 @@ from pathlib import Path
 
 from .image_io import InvalidImage
 from .inpaint import InpaintUnavailable, install_lama, lama_installed, resolve_torch_device
-from .models import CleanupMode, DEFAULT_SNAP_ANGLES, Device, ProcessOptions
+from .models import BitmapExtractor, CleanupMode, DEFAULT_SNAP_ANGLES, Device, ProcessOptions
 from .ocr import OcrUnavailable, is_ocr_available
 from .pipeline import export_result, process_path
+from .sam2 import (
+    ShapeExtractionUnavailable,
+    install_sam2,
+    sam2_dependencies_installed,
+    sam2_installed,
+)
 
 
 IMAGE_SUFFIXES = {".png", ".jpg", ".jpeg", ".webp"}
@@ -51,12 +57,23 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="embed used font faces in the SVG (default: link system fonts)",
     )
+    convert.add_argument(
+        "--vectorize-shapes",
+        action="store_true",
+        help="promote confident diagram primitives into editable SVG shapes",
+    )
+    convert.add_argument(
+        "--bitmap-extractor",
+        choices=[item.value for item in BitmapExtractor],
+        default=BitmapExtractor.OPENCV.value,
+        help="bitmap-layer mask extractor used with --vectorize-shapes (default: opencv)",
+    )
     convert.add_argument("--overwrite", action="store_true")
 
     models = subparsers.add_parser("models", help="manage optional model files")
     model_commands = models.add_subparsers(dest="model_command", required=True)
     install = model_commands.add_parser("install")
-    install.add_argument("model", choices=["ocr", "lama"])
+    install.add_argument("model", choices=["ocr", "lama", "sam2"])
     model_commands.add_parser("status")
     return parser
 
@@ -74,6 +91,10 @@ def model_command(args: argparse.Namespace) -> int:
             path = install_lama()
             print(f"Installed LaMa at {path}")
             return 0
+        if args.model == "sam2":
+            path = install_sam2()
+            print(f"Installed SAM 2 at {path}")
+            return 0
         if not is_ocr_available():
             print("Install the cpu or cuda project extra before installing OCR models", file=sys.stderr)
             return 2
@@ -87,6 +108,8 @@ def model_command(args: argparse.Namespace) -> int:
             {
                 "ocr": is_ocr_available(),
                 "lama": lama_installed(),
+                "sam2": sam2_installed(),
+                "sam2_dependencies": sam2_dependencies_installed(),
                 "devices": available_devices(),
             },
             indent=2,
@@ -96,6 +119,9 @@ def model_command(args: argparse.Namespace) -> int:
 
 
 def convert_command(args: argparse.Namespace) -> int:
+    if args.bitmap_extractor != BitmapExtractor.OPENCV.value and not args.vectorize_shapes:
+        print("--bitmap-extractor requires --vectorize-shapes", file=sys.stderr)
+        return 2
     options = ProcessOptions(
         confidence=args.confidence,
         cleanup=CleanupMode(args.cleanup),
@@ -103,6 +129,8 @@ def convert_command(args: argparse.Namespace) -> int:
         snap_angles=args.snap_angles,
         snap_tolerance=args.snap_tolerance,
         snap_font_sizes=args.snap_font_sizes,
+        vectorize_shapes=args.vectorize_shapes,
+        bitmap_extractor=BitmapExtractor(args.bitmap_extractor),
     )
     inputs = collect_inputs(args.inputs, args.recursive)
     if not inputs:
@@ -118,14 +146,30 @@ def convert_command(args: argparse.Namespace) -> int:
             continue
         try:
             result = process_path(source, options)
-            background, overlay = export_result(
+            background, overlay, assets = export_result(
                 result,
                 destination,
                 source.stem,
                 embed_fonts=args.embed_fonts,
             )
-            print(json.dumps({"source": str(source), "background": str(background), "overlay": str(overlay)}))
-        except (InvalidImage, OcrUnavailable, InpaintUnavailable, OSError, ValueError) as exc:
+            print(
+                json.dumps(
+                    {
+                        "source": str(source),
+                        "background": str(background),
+                        "overlay": str(overlay),
+                        "assets": [str(path) for path in assets],
+                    }
+                )
+            )
+        except (
+            InvalidImage,
+            OcrUnavailable,
+            InpaintUnavailable,
+            ShapeExtractionUnavailable,
+            OSError,
+            ValueError,
+        ) as exc:
             failures += 1
             print(f"failed {source}: {exc}", file=sys.stderr)
     return 1 if failures else 0
