@@ -67,11 +67,8 @@ def build_svg(
             add_arrow_marker(definitions)
 
     if background_href:
-        relative_href = quote(background_href, safe="/:%-._~")
-        fallback_href = quote(
-            background_fallback_href or background_href,
-            safe="/:%-._~",
-        )
+        relative_href = encoded_image_href(background_href)
+        fallback_href = encoded_image_href(background_fallback_href or background_href)
         ET.SubElement(
             root,
             f"{{{SVG_NS}}}image",
@@ -248,7 +245,7 @@ def bitmap_element(bitmap: BitmapRegion, href: str, fallback_href: str) -> ET.El
         f"{{{SVG_NS}}}image",
         {
             "id": bitmap.id,
-            "href": quote(href, safe="/:%-._~"),
+            "href": encoded_image_href(href),
             "x": compact(box.x),
             "y": compact(box.y),
             "width": compact(box.width),
@@ -299,6 +296,12 @@ def text_element(region: TextRegion) -> ET.Element:
     element = ET.Element(f"{{{SVG_NS}}}text", attributes)
     element.text = region.text
     return element
+
+
+def encoded_image_href(href: str) -> str:
+    if href.startswith("data:image/png;base64,"):
+        return href
+    return quote(href, safe="/:%-._~")
 
 
 def compact(value: float) -> str:

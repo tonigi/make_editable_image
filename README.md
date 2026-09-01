@@ -1,3 +1,14 @@
+---
+title: Editable Image
+emoji: ✏️
+colorFrom: blue
+colorTo: indigo
+sdk: gradio
+app_file: app.py
+python_version: "3.11"
+pinned: false
+---
+
 # Editable Image
 
 Editable Image is a local Python script that removes printed text from bitmap images and reconstructs it as a portable, editable SVG text layer. It uses compact PP-OCRv6 models through RapidOCR.
@@ -25,6 +36,21 @@ uv run python make_editable_image.py images/ --recursive --output output
 ```
 
 Each input produces `<output>/<image-name>/<image-name>-background.png` and `<image-name>-overlay.svg`. The SVG links the sibling background PNG, so keep both files together when moving the output. Run `uv run python make_editable_image.py --help` for all options. The installed `editable-image convert ...` command is equivalent.
+
+### Gradio / Hugging Face Spaces
+
+The repository includes a Gradio interface in `app.py` with controls for every
+conversion option. To run it locally:
+
+```bash
+uv run --with-requirements requirements.txt python app.py
+```
+
+For Hugging Face Spaces, create a Gradio Space and upload the repository. The
+README metadata selects `app.py`, and `requirements.txt` installs the package
+with CPU ONNX Runtime. The default OpenCV cleanup and bitmap extraction work
+without additional model downloads. LaMa and SAM 2 remain available in the UI
+when their optional dependencies and model files are added to the Space.
 
 Add `--vectorize-shapes` to promote confident diagram primitives—rounded rectangles, circles, ellipses, simple polygons, and connector-like paths—into editable SVG elements:
 
